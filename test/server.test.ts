@@ -66,6 +66,7 @@ test("lists the full tool set", async () => {
     tools.map((t) => t.name).sort(),
     [
       "add_player",
+      "cancel_trade",
       "cancel_waiver_claim",
       "drop_player",
       "get_free_agents",
@@ -73,6 +74,7 @@ test("lists the full tool set", async () => {
       "get_matchups",
       "get_roster",
       "get_transactions",
+      "propose_trade",
       "search_players",
       "set_lineup",
       "submit_waiver_claim",
@@ -259,6 +261,8 @@ test("write tools are refused in read-only mode with a clear message", async () 
     ["drop_player", { playerId: 4429795 }],
     ["submit_waiver_claim", { playerId: 4569618 }],
     ["cancel_waiver_claim", { transactionId: "tx-9" }],
+    ["cancel_trade", { transactionId: "tx-9" }],
+    ["propose_trade", { partnerTeamId: 3, give: [3918298], get: [3916387] }],
   ] as const) {
     const res = await call(name, args as Record<string, unknown>);
     assert.equal(res.isError, true, name);
@@ -283,5 +287,76 @@ test("ESPN rejections come back as tool errors carrying ESPN's message", async (
   const res = await call("add_player", { playerId: 4697815 });
   assert.equal(res.isError, true);
   assert.match(res.content[0]!.text!, /not available/);
+  await close();
+});
+
+test("propose_trade posts a TRADE_PROPOSAL after checking both rosters", async () => {
+  const { call, fake, close } = await connect();
+  const before = Date.now();
+  const res = await call("propose_trade", { partnerTeamId: 3, give: [3918298, 4430807], get: [3916387], comment: "QB for depth" });
+  assert.equal(res.isError, undefined, res.content[0]?.text);
+  const post = fake.requests.find((r) => r.method === "POST")!.body as {
+    type: string; teamId: number; expirationDate: number; comment: string; items: unknown[];
+  };
+  assert.equal(post.type, "TRADE_PROPOSAL");
+  assert.equal(post.teamId, 7);
+  assert.equal(post.comment, "QB for depth");
+  assert.deepEqual(post.items, [
+    { playerId: 3918298, type: "TRADE", fromTeamId: 7, toTeamId: 3 },
+    { playerId: 4430807, type: "TRADE", fromTeamId: 7, toTeamId: 3 },
+    { playerId: 3916387, type: "TRADE", fromTeamId: 3, toTeamId: 7 },
+  ]);
+  // Offers expire after 48 hours unless expiresInHours says otherwise.
+  const hours48 = 48 * 3600 * 1000;
+  assert.ok(post.expirationDate >= before + hours48 && post.expirationDate <= Date.now() + hours48);
+  assert.match(res.content[0]!.text!, /TRADE_PROPOSAL/);
+  assert.match(res.content[0]!.text!, /3916387/);
+  await close();
+});
+
+test("propose_trade dryRun previews without posting and honors expiresInHours", async () => {
+  const { call, fake, close } = await connect();
+  const before = Date.now();
+  const res = await call("propose_trade", { partnerTeamId: 3, give: [3918298], get: [3916387], expiresInHours: 24, dryRun: true });
+  assert.equal(res.isError, undefined, res.content[0]?.text);
+  const sc = res.structuredContent as { dryRun: boolean; payload: { type: string; expirationDate: number; comment?: string } };
+  assert.equal(sc.dryRun, true);
+  assert.equal(sc.payload.type, "TRADE_PROPOSAL");
+  assert.equal("comment" in sc.payload, false);
+  assert.ok(sc.payload.expirationDate >= before + 24 * 3600 * 1000);
+  assert.ok(sc.payload.expirationDate <= Date.now() + 24 * 3600 * 1000);
+  assert.equal(fake.requests.filter((r) => r.method === "POST").length, 0);
+  await close();
+});
+
+test("propose_trade rejects players on the wrong roster and trades with yourself without posting", async () => {
+  const { call, fake, close } = await connect();
+  const notMine = await call("propose_trade", { partnerTeamId: 3, give: [3916387], get: [3918298] });
+  assert.equal(notMine.isError, true);
+  assert.match(notMine.content[0]!.text!, /3916387.*team 7/);
+  const notTheirs = await call("propose_trade", { partnerTeamId: 3, give: [3918298], get: [4430807] });
+  assert.equal(notTheirs.isError, true);
+  assert.match(notTheirs.content[0]!.text!, /4430807.*team 3/);
+  const self = await call("propose_trade", { partnerTeamId: 7, give: [3918298], get: [4430807] });
+  assert.equal(self.isError, true);
+  assert.match(self.content[0]!.text!, /partnerTeamId/);
+  const dup = await call("propose_trade", { partnerTeamId: 3, give: [3918298, 3918298], get: [3916387] });
+  assert.equal(dup.isError, true);
+  assert.match(dup.content[0]!.text!, /unique/);
+  const blank = await call("propose_trade", { partnerTeamId: 3, give: [3918298], get: [3916387], comment: "   " });
+  assert.equal(blank.isError, true);
+  assert.equal(fake.requests.filter((r) => r.method === "POST").length, 0);
+  await close();
+});
+
+test("cancel_trade posts a TRADE_PROPOSAL CANCEL referencing the offer", async () => {
+  const { call, fake, close } = await connect();
+  await call("cancel_trade", { transactionId: "tx-7" });
+  const post = fake.requests.find((r) => r.method === "POST")!.body as {
+    type: string; executionType: string; relatedTransactionId: string;
+  };
+  assert.equal(post.type, "TRADE_PROPOSAL");
+  assert.equal(post.executionType, "CANCEL");
+  assert.equal(post.relatedTransactionId, "tx-7");
   await close();
 });

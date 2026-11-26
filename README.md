@@ -1,6 +1,6 @@
 # espn-fantasy-football-mcp
 
-A TypeScript MCP server for ESPN fantasy football over stdio. Read league settings, rosters, available players, matchups and transactions. Update lineups, add or drop players, and manage waiver claims.
+A TypeScript MCP server for ESPN fantasy football over stdio. Read league settings, rosters, available players, matchups and transactions. Update lineups, add or drop players, manage waiver claims, and propose trades.
 
 Tools return readable text and structured results. Player tables include ESPN ids, slots, opponents, injuries and projected points. Missing statistics are `null`, distinct from a recorded or projected zero. Text displays missing values as `-` and points to one decimal.
 
@@ -90,6 +90,8 @@ Clients launched from a desktop may need an absolute path to `node`. Restart the
 | `drop_player` | `playerId`, `teamId?`, `week?`, `dryRun?` | Drop one rostered player. |
 | `submit_waiver_claim` | `playerId`, `dropPlayerId?`, `bid?` (0), `teamId?`, `week?`, `dryRun?` | Submit a waiver claim with an optional drop. Bid must be a nonnegative integer. |
 | `cancel_waiver_claim` | `transactionId`, `teamId?`, `week?`, `dryRun?` | Cancel a pending claim using its transaction id from `get_transactions`. |
+| `propose_trade` | `partnerTeamId`, `give: [playerId]`, `get: [playerId]`, `comment?`, `expiresInHours?` (48), `teamId?`, `week?`, `dryRun?` | Propose a trade after checking both rosters. Give and get at least one player each, with no repeated ids. Expiration is 1 to 168 hours. Comment is trimmed, must not be blank, and is limited to 500 characters. The other manager must accept; the league may review or veto. |
+| `cancel_trade` | `transactionId`, `teamId?`, `week?`, `dryRun?` | Withdraw a pending offer you proposed, using its transaction id from `propose_trade` or `get_transactions`. |
 
 Every write returns `{ dryRun, payload, result? }`. `dryRun: true` previews the exact payload without posting, but still requires credentials and may fetch current league data. The default is false, which submits immediately. ESPN enforces ownership, locks, roster capacity, budgets and waiver rules. A preview does not guarantee ESPN will accept the transaction later.
 

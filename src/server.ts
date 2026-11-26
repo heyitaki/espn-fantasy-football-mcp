@@ -13,7 +13,7 @@ import {
   parseTransactions, summarizePlayer, teamName,
 } from "./espn/parse.ts";
 import {
-  cancelWaiverPayload, freeAgentPayload, lineupPayload, waiverPayload,
+  cancelTradePayload, cancelWaiverPayload, freeAgentPayload, lineupPayload, tradeProposalPayload, waiverPayload,
 } from "./espn/transactions.ts";
 import type { TransactionPayload } from "./espn/transactions.ts";
 import type { RawLeague, SearchPlayer } from "./espn/types.ts";
@@ -281,6 +281,53 @@ export function createServer({ config, fetch: fetchImpl }: ServerOptions): McpSe
     outputSchema: writeOutput,
     annotations: writeAnnotations,
   }, (args) => toolCall(async () => submit(cancelWaiverPayload({
+    ...await writeContext(args), transactionId: args.transactionId,
+  }), args.dryRun)));
+
+  server.registerTool("propose_trade", {
+    title: "Propose a trade",
+    description: `Propose a trade to another team. The other manager must accept, and the league may review or veto it. ${playerIdDescription} ${writeDescription}`,
+    inputSchema: {
+      ...writeInputs,
+      partnerTeamId: z.number().int().positive(),
+      give: z.array(playerIdInput).min(1),
+      get: z.array(playerIdInput).min(1),
+      comment: z.string().trim().min(1).max(500).optional(),
+      expiresInHours: z.number().int().min(1).max(168).default(48),
+    },
+    outputSchema: writeOutput,
+    annotations: writeAnnotations,
+  }, (args) => toolCall(async () => {
+    const base = await writeContext(args);
+    if (args.partnerTeamId === base.teamId) {
+      throw new Error("partnerTeamId must be different from your teamId.");
+    }
+    const playerIds = [...args.give, ...args.get];
+    if (new Set(playerIds).size !== playerIds.length) {
+      throw new Error("Player ids must be unique across give and get.");
+    }
+    const { league, ctx } = await loadLeague(base.scoringPeriodId);
+    for (const [teamId, ids] of [[base.teamId, args.give], [args.partnerTeamId, args.get]] as const) {
+      const roster = parseRoster(league, teamId, ctx);
+      for (const playerId of ids) {
+        if (!roster.some((player) => player.playerId === playerId)) {
+          throw new Error(`Player ${playerId} is not on team ${teamId}'s roster.`);
+        }
+      }
+    }
+    return submit(tradeProposalPayload({
+      ...base, partnerTeamId: args.partnerTeamId, givePlayerIds: args.give, getPlayerIds: args.get,
+      expirationDate: Date.now() + args.expiresInHours * 3_600_000, comment: args.comment,
+    }), args.dryRun);
+  }));
+
+  server.registerTool("cancel_trade", {
+    title: "Cancel a trade offer",
+    description: `Withdraw a pending trade offer you proposed, using its ESPN transactionId from propose_trade or get_transactions. ${writeDescription}`,
+    inputSchema: { ...writeInputs, transactionId: z.string().min(1) },
+    outputSchema: writeOutput,
+    annotations: writeAnnotations,
+  }, (args) => toolCall(async () => submit(cancelTradePayload({
     ...await writeContext(args), transactionId: args.transactionId,
   }), args.dryRun)));
 

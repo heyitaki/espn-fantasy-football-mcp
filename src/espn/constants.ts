@@ -47,7 +47,7 @@ export const TRANSACTION_TYPE = {
 } as const;
 export const TRANSACTION_TYPES = Object.values(TRANSACTION_TYPE);
 export const EXECUTION_TYPE = { execute: "EXECUTE", cancel: "CANCEL" } as const;
-export const ITEM_TYPE = { add: "ADD", drop: "DROP", lineup: "LINEUP" } as const;
+export const ITEM_TYPE = { add: "ADD", drop: "DROP", lineup: "LINEUP", trade: "TRADE" } as const;
 export const STREAK_PREFIX: Readonly<Record<string, string>> = { WIN: "W", LOSS: "L" };
 export const UNDECIDED = "UNDECIDED";
 export const FREE_PRO_TEAM = "FA";

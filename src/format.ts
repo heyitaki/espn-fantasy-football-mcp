@@ -79,6 +79,8 @@ export function formatWrite(dryRun: boolean, payload: TransactionPayload, result
     for (const item of payload.items) {
       if (item.type === ITEM_TYPE.lineup) {
         lines.push(`Player ${item.playerId}: slot ${item.fromLineupSlotId} -> ${item.toLineupSlotId}`);
+      } else if (item.type === ITEM_TYPE.trade) {
+        lines.push(`TRADE player ${item.playerId}: team ${item.fromTeamId} -> team ${item.toTeamId}`);
       } else {
         lines.push(`${item.type} player ${item.playerId}`);
       }
@@ -86,6 +88,8 @@ export function formatWrite(dryRun: boolean, payload: TransactionPayload, result
   }
   if ("bidAmount" in payload) lines.push(`Bid: ${decimal(payload.bidAmount)}`);
   if ("relatedTransactionId" in payload) lines.push(`Transaction: ${payload.relatedTransactionId}`);
+  if ("expirationDate" in payload) lines.push(`Expires: ${new Date(payload.expirationDate).toISOString()}`);
+  if ("comment" in payload && payload.comment !== undefined) lines.push(`Comment: ${payload.comment}`);
   if (result !== undefined) lines.push(`ESPN result: ${JSON.stringify(result)}`);
   return lines.join("\n");
 }

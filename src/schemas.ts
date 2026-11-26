@@ -100,6 +100,10 @@ const lineupItem = z.object({
   playerId: z.number().int(), type: z.literal(ITEM_TYPE.lineup),
   fromLineupSlotId: z.number().int(), toLineupSlotId: z.number().int(),
 });
+const tradeItem = z.object({
+  playerId: z.number().int(), type: z.literal(ITEM_TYPE.trade),
+  fromTeamId: z.number().int(), toTeamId: z.number().int(),
+});
 const basePayload = {
   isLeagueManager: z.literal(false), teamId: z.number().int(), memberId: z.string(),
   scoringPeriodId: z.number().int(), executionType: z.literal(EXECUTION_TYPE.execute),
@@ -114,8 +118,12 @@ export const writeOutput = {
       ...basePayload, type: z.literal(TRANSACTION_TYPE.waiver), items: acquisitionItems, bidAmount: z.number(),
     }),
     z.object({
-      ...basePayload, type: z.literal(TRANSACTION_TYPE.waiver),
+      ...basePayload, type: z.enum([TRANSACTION_TYPE.waiver, TRANSACTION_TYPE.tradeProposal]),
       executionType: z.literal(EXECUTION_TYPE.cancel), relatedTransactionId: z.string(),
+    }),
+    z.object({
+      ...basePayload, type: z.literal(TRANSACTION_TYPE.tradeProposal), items: z.array(tradeItem),
+      expirationDate: z.number(), comment: z.string().optional(),
     }),
   ]),
   result: z.unknown().optional(),

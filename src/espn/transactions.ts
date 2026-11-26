@@ -20,7 +20,8 @@ export interface FreeAgentOptions extends TransactionOptions {
 export type TransactionItem =
   | { playerId: number; type: typeof ITEM_TYPE.add; toTeamId: number }
   | { playerId: number; type: typeof ITEM_TYPE.drop; fromTeamId: number }
-  | { playerId: number; type: typeof ITEM_TYPE.lineup; fromLineupSlotId: number; toLineupSlotId: number };
+  | { playerId: number; type: typeof ITEM_TYPE.lineup; fromLineupSlotId: number; toLineupSlotId: number }
+  | { playerId: number; type: typeof ITEM_TYPE.trade; fromTeamId: number; toTeamId: number };
 
 export function lineupPayload(options: TransactionOptions & { moves: LineupMove[] }) {
   return {
@@ -59,8 +60,37 @@ export function cancelWaiverPayload(options: TransactionOptions & { transactionI
   };
 }
 
+// ESPN withdraws a trade offer with the waiver cancel's shape under the proposal's type.
+export function cancelTradePayload(options: TransactionOptions & { transactionId: string }) {
+  return { ...cancelWaiverPayload(options), type: TRANSACTION_TYPE.tradeProposal };
+}
+
+export function tradeProposalPayload(options: TransactionOptions & {
+  partnerTeamId: number;
+  givePlayerIds: number[];
+  getPlayerIds: number[];
+  expirationDate: number;
+  comment?: string | undefined;
+}) {
+  return {
+    ...basePayload(options),
+    type: TRANSACTION_TYPE.tradeProposal,
+    expirationDate: options.expirationDate,
+    ...(options.comment === undefined ? {} : { comment: options.comment }),
+    items: [
+      ...options.givePlayerIds.map((playerId) => ({
+        playerId, type: ITEM_TYPE.trade, fromTeamId: options.teamId, toTeamId: options.partnerTeamId,
+      })),
+      ...options.getPlayerIds.map((playerId) => ({
+        playerId, type: ITEM_TYPE.trade, fromTeamId: options.partnerTeamId, toTeamId: options.teamId,
+      })),
+    ],
+  };
+}
+
 export type TransactionPayload = ReturnType<
   typeof lineupPayload | typeof freeAgentPayload | typeof waiverPayload | typeof cancelWaiverPayload
+  | typeof tradeProposalPayload | typeof cancelTradePayload
 >;
 
 function basePayload({ teamId, swid, scoringPeriodId }: TransactionOptions) {

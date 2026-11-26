@@ -5,6 +5,8 @@ import {
   freeAgentPayload,
   waiverPayload,
   cancelWaiverPayload,
+  tradeProposalPayload,
+  cancelTradePayload,
 } from "../src/espn/transactions.ts";
 import { SWID } from "./helpers.ts";
 
@@ -78,6 +80,47 @@ test("cancelWaiverPayload references the pending transaction", () => {
     isLeagueManager: false,
     teamId: 7,
     type: "WAIVER",
+    memberId: SWID,
+    scoringPeriodId: 5,
+    executionType: "CANCEL",
+    relatedTransactionId: "abc-123",
+  });
+});
+
+test("tradeProposalPayload sends our players to the partner and theirs to us, with an expiration", () => {
+  const payload = tradeProposalPayload({
+    ...base,
+    partnerTeamId: 9,
+    givePlayerIds: [4569618, 4685702],
+    getPlayerIds: [4262921],
+    expirationDate: 1795737878080,
+  });
+  assert.deepEqual(payload, {
+    isLeagueManager: false,
+    teamId: 7,
+    type: "TRADE_PROPOSAL",
+    memberId: SWID,
+    scoringPeriodId: 5,
+    executionType: "EXECUTE",
+    expirationDate: 1795737878080,
+    items: [
+      { playerId: 4569618, type: "TRADE", fromTeamId: 7, toTeamId: 9 },
+      { playerId: 4685702, type: "TRADE", fromTeamId: 7, toTeamId: 9 },
+      { playerId: 4262921, type: "TRADE", fromTeamId: 9, toTeamId: 7 },
+    ],
+  });
+  const withComment = tradeProposalPayload({
+    ...base, partnerTeamId: 9, givePlayerIds: [1], getPlayerIds: [2], expirationDate: 0, comment: "for your WR hole",
+  });
+  assert.equal(withComment.comment, "for your WR hole");
+  assert.equal("comment" in payload, false);
+});
+
+test("cancelTradePayload withdraws a pending offer", () => {
+  assert.deepEqual(cancelTradePayload({ ...base, transactionId: "abc-123" }), {
+    isLeagueManager: false,
+    teamId: 7,
+    type: "TRADE_PROPOSAL",
     memberId: SWID,
     scoringPeriodId: 5,
     executionType: "CANCEL",
